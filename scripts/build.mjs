@@ -168,4 +168,23 @@ dependencies { implementation 'com.github.myketstore:myket-billing-client:2.3' }
   const js = `<script>(()=>{let n=0;const w={};
 window.__pay=(i,ok,d)=>{const p=w[i];delete w[i];if(p)ok?p[0](d):p[1](new Error(d))};
 const call=(f,...a)=>new Promise((r,j)=>{const i=++n;w[i]=[r,j];NativePay[f](i,...a)});
-window.Pay={buy:(s,c)=>call('buy',s,!!c),has:s=>call('has',s).then(x=>x==='1')};})();
+window.Pay={buy:(s,c)=>call('buy',s,!!c),has:s=>call('has',s).then(x=>x==='1')};})();<\/script>`;
+  edit('www/index.html', h => /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + js) : js + h);
+  run('npx', 'cap', 'sync', 'android');
+}
+
+if (fs.existsSync(`input/${id}-48.png`)) {
+  fs.rmSync(`${main}/res/mipmap-anydpi-v26`, { recursive: true, force: true });
+  for (const [d, s] of [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192]])
+    for (const n of ['ic_launcher', 'ic_launcher_round', 'ic_launcher_foreground'])
+      fs.copyFileSync(`input/${id}-${s}.png`, `${main}/res/mipmap-${d}/${n}.png`);
+}
+
+fs.mkdirSync('keys', { recursive: true });
+if (!fs.existsSync('keys/release.keystore')) run('keytool', '-genkeypair', '-keystore', 'keys/release.keystore', '-storepass', 'html2apk', '-keypass', 'html2apk', '-alias', 'app', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=HTML2APK');
+fs.appendFileSync('android/app/build.gradle', `
+android {
+  signingConfigs { release { storeFile file('../../keys/release.keystore'); storePassword 'html2apk'; keyAlias 'app'; keyPassword 'html2apk' } }
+  buildTypes { release { signingConfig signingConfigs.release } }
+}
+`);
