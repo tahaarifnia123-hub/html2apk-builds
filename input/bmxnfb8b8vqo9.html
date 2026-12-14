@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>سازندهٔ APK</title>
+<style>
+:root{--bg:#eef1f6;--card:#fff;--tx:#162033;--mu:#64708a;--pr:#2f6bff;--prt:#fff;--er:#d63c3c;--bd:#dce2ee;--soft:#e8eefc}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1220;--card:#151c30;--tx:#e8ecf6;--mu:#93a0bd;--pr:#6c97ff;--prt:#0a1228;--er:#ff7b7b;--bd:#26304b;--soft:#1c2646}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.8 Vazirmatn,Tahoma,system-ui,sans-serif;padding:16px;padding-top:max(16px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom))}
+main{max-width:480px;margin:0 auto;display:grid;gap:14px}
+h1{font-size:21px;margin:4px 0 0}
+p{margin:0}.mu{color:var(--mu);font-size:13px}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;display:grid;gap:12px}
+.h{display:flex;gap:10px;align-items:center;font-weight:700}
+.h i{width:26px;height:26px;border-radius:50%;background:var(--pr);color:var(--prt);display:grid;place-items:center;font-style:normal;font-size:13px}
+label{font-size:13px;color:var(--mu);display:block}
+input[type=text],input[type=url],select{width:100%;padding:11px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;direction:ltr;text-align:left}
+.fa{direction:rtl!important;text-align:right!important}
+button,.btn{display:block;width:100%;padding:12px;border:0;border-radius:10px;background:var(--pr);color:var(--prt);font:inherit;font-weight:700;text-align:center;cursor:pointer}
+button.s{background:var(--soft);color:var(--tx)}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--pr);outline-offset:2px}
+.drop{border:2px dashed var(--bd);border-radius:12px;padding:16px;text-align:center;cursor:pointer;background:var(--bg);color:var(--tx)!important;font-size:15px!important}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;gap:10px;align-items:center}
+.ic{display:flex;gap:14px;align-items:center}
+.tile{width:84px;text-align:center;flex:none}
+.tile div{width:64px;height:64px;margin:0 auto;border-radius:16px;background:var(--soft);display:grid;place-items:center;overflow:hidden;color:var(--mu);font-size:11px}
+.tile img{width:100%;height:100%;object-fit:cover}
+.tile span{display:block;font-size:12px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg{font-size:13px;min-height:20px}.er,.msg.er{color:var(--er)}
+.bar{height:6px;background:var(--soft);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:40%;background:var(--pr);animation:m 1.4s ease-in-out infinite alternate}
+@keyframes m{to{margin-right:60%}}
+@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
+.hid{display:none!important}
+a{color:var(--pr)}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--tx);font-size:14px}
+.sw input{width:20px;height:20px;accent-color:var(--pr)}
+.src{display:grid;grid-template-columns:1fr auto;gap:8px}.src .btn{width:auto;padding:11px 14px;font-size:14px!important;border:0}
+details{font-size:13px;color:var(--mu)}summary{cursor:pointer;color:var(--pr);font-weight:700}details ol{margin:8px 0 0;padding-inline-start:20px;display:grid;gap:4px}details code{direction:ltr;unicode-bidi:embed;background:var(--soft);padding:0 5px;border-radius:5px;color:var(--tx)}
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>ساخت اپلیکیشن اندروید</h1>
+    <p class="mu">لینک سایت یا فایل HTML و مشخصات را بدهید؛ APK را تحویل بگیرید.</p>
+  </div>
+  <div id="app" style="display:grid;gap:14px">
+    <section class="c" id="tk">
+      <div class="h"><i>🔑</i>توکن گیت‌هاب</div>
+      <p class="mu" id="tkst"></p>
+      <div id="tkform" style="display:grid;gap:8px">
+        <input type="password" id="tkin" placeholder="ghp_..." autocomplete="off">
+        <button id="tks">ذخیرهٔ توکن</button>
+      </div>
+      <button class="s hid" id="tkc">تغییر یا حذف توکن</button>
+      <details>
+        <summary>راهنمای ساخت و استفاده از توکن</summary>
+        <ol>
+          <li>وارد حساب <code>github.com</code> شوید (اگر حساب ندارید، رایگان بسازید).</li>
+          <li>عکس پروفایل بالا سمت راست ← <b>Settings</b>.</li>
+          <li>پایین منوی کناری: <b>Developer settings</b> ← <b>Personal access tokens</b> ← <b>Tokens (classic)</b>.</li>
+          <li>دکمهٔ <b>Generate new token</b> ← <b>Generate new token (classic)</b>.</li>
+          <li>در <b>Note</b> یک نام بنویسید (مثلاً <code>apk-builder</code>). در <b>Expiration</b> مدت اعتبار را انتخاب کنید (مثلاً <b>No expiration</b>).</li>
+          <li>این دو تیک را بزنید: <code>repo</code> و <code>workflow</code>.</li>
+          <li>پایین صفحه <b>Generate token</b> را بزنید. توکن (شروع با <code>ghp_</code>) <b>فقط یک بار</b> نمایش داده می‌شود؛ همان لحظه کپی و جایی امن ذخیره کنید.</li>
+          <li>توکن را در کادر بالا بچسبانید و «ذخیرهٔ توکن» را بزنید. فقط یک بار لازم است؛ دفعات بعد پرسیده نمی‌شود.</li>
+        </ol>
+        <p style="margin-top:8px">توکن را برای کسی نفرستید و داخل فایل یا ریپوی عمومی نگذارید. اگر لو رفت، همان صفحه ← <b>Delete</b> و توکن جدید بسازید. اگر مرورگر یا آدرس فایل را عوض کنید، ممکن است دوباره توکن بخواهد.</p>
+      </details>
+    </section>
+    <section class="c">
+      <div class="h"><i>۱</i>منبع برنامه</div>
+      <div><label for="url">لینک سایت (برنامهٔ آنلاین) یا فایل (برنامهٔ آفلاین)</label>
+        <div class="src"><input type="url" id="url" placeholder="https://example.com"><label class="btn s" for="file">انتخاب فایل</label></div></div>
+      <input type="file" id="file" accept=".html,.htm,text/html" class="hid">
+      <p class="mu" id="mode">هنوز چیزی انتخاب نشده.</p>
+    </section>
+    <section class="c">
+      <div class="h"><i>۲</i>مشخصات برنامه</div>
+      <div><label for="an">نام برنامه</label><input type="text" id="an" class="fa"></div>
+      <div><label for="ai">شناسهٔ بسته (انگلیسی، مثل com.myname.game)</label><input type="text" id="ai"></div>
+      <div class="g2">
+        <div><label for="vn">نام نسخه</label><input type="text" id="vn" value="1.0"></div>
+        <div><label for="vc">شمارهٔ نسخه</label><input type="text" id="vc" value="1" inputmode="numeric"></div>
+      </div>
+      <p class="mu">برای بروزرسانی یک برنامه، شناسهٔ بسته را همان بگذارید و شمارهٔ نسخه را بالاتر ببرید.</p>
+    </section>
+
+    <section class="c">
+      <div class="h"><i>۳</i>آیکون</div>
+      <div class="ic">
+        <div class="tile"><div><img id="pv" class="hid" alt=""><span id="ph" style="margin:0">پیش‌فرض</span></div><span id="pn">برنامه</span></div>
+        <div style="flex:1;display:grid;gap:8px">
+          <label class="btn s drop" for="if" style="padding:10px;font-size:14px!important">انتخاب تصویر آیکون</label>
+          <input type="file" id="if" accept="image/png,image/jpeg,image/webp" class="hid">
+          <button class="s hid" id="ir">حذف آیکون</button>
+          <p class="mu">تصویر مربعی (ترجیحاً ۵۱۲×۵۱۲ پیکسل)</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="c">
+      <div class="h"><i>۴</i>دسترسی‌ها</div>
+      <label class="sw">اینترنت<input type="checkbox" id="p_internet" checked></label>
+      <label class="sw">حافظه<input type="checkbox" id="p_storage"></label>
+      <label class="sw">موقعیت مکانی (GPS)<input type="checkbox" id="p_gps"></label>
+      <label class="sw">دوربین<input type="checkbox" id="p_camera"></label>
+      <label class="sw">صدا / میکروفون<input type="checkbox" id="p_audio"></label>
+      <label class="sw">ویدیو<input type="checkbox" id="p_video"></label>
+    </section>
+    <section class="c">
+      <div class="h"><i>۵</i>تنظیمات</div>
+      <div><label for="or">جهت صفحه</label>
+        <select id="or" class="fa"><option value="auto">خودکار</option><option value="portrait">عمودی</option><option value="landscape">افقی</option></select></div>
+      <label class="sw">اجازهٔ ورود به لینک‌های داخل برنامه<input type="checkbox" id="links"></label>
+      <label class="sw">پرداخت درون‌برنامه‌ای<input type="checkbox" id="iap"></label>
+      <div id="iapbox" class="hid" style="display:grid;gap:10px">
+        <div><label for="store">فروشگاه</label><select id="store" class="fa"><option value="bazaar">کافه‌بازار</option><option value="myket">مایکت</option></select></div>
+        <div><label for="rsa">کلید عمومی RSA (از پنل همان فروشگاه)</label><input type="text" id="rsa" autocomplete="off"></div>
+        <p class="mu">فقط برای فایل HTML (آفلاین). در کد بازی بنویسید:</p>
+        <p class="mu" dir="ltr">Pay.buy('coins', true).then(addCoins)<br>Pay.has('vip').then(ok =&gt; ok &amp;&amp; unlock())</p>
+        <p class="mu">true یعنی محصول مصرفی (مثل سکه).</p>
+      </div>
+      <label class="sw">تمام‌صفحه<input type="checkbox" id="fs"></label>
+      <label class="sw">روشن ماندن صفحه<input type="checkbox" id="awake"></label>
+      <label class="sw">اجازهٔ بزرگ‌نمایی<input type="checkbox" id="zoom"></label>
+    </section>
+    <button id="bb">ساخت APK</button>
+  </div>
+  <section class="c hid" id="pg">
+    <div class="bar" id="bar"><i></i></div>
+    <p id="st"></p>
+    <p class="er" id="er"></p>
+    <div id="res" class="hid" style="display:grid;gap:8px">
+      <button id="dl">دانلود APK</button>
+      <button class="s" id="cp">کپی لینک دانلود (چند دقیقه اعتبار دارد)</button>
+    </div>
+  </section>
+  <p class="mu" style="text-align:center">نام سازنده: محمد طه عارف نیا</p>
+</main>
+<script type="text/plain" id="wf">name: HTML to APK
+run-name: Build ${{ inputs.build_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        required: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_ID: ${{ inputs.build_id }}
+      BR: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Create project
+        run: node scripts/build.mjs
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+      - name: Save APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk /tmp/out.apk
+          cp keys/release.keystore /tmp/ks
+          git config user.name html2apk
+          git config user.email html2apk@users.noreply.github.com
+          for i in 1 2 3 4 5 6; do
+            git fetch -q origin "$BR"
+            git reset -q --hard "origin/$BR"
+            mkdir -p output keys
+            cp /tmp/out.apk "output/$BUILD_ID.apk"
+            [ -f keys/release.keystore ] || cp /tmp/ks keys/release.keystore
+            git rm -q --ignore-unmatch "input/$BUILD_ID.*" "input/$BUILD_ID-*"
+            git add output keys
+            git commit -qm "APK $BUILD_ID"
+            git push -q origin "HEAD:$BR" && exit 0
+            sleep $((i*3))
+          done
+          exit 1
+</script>
+<script type="text/plain" id="bjs">import fs from 'fs';
+import { execFileSync } from 'child_process';
+const run = (c, ...a) => execFileSync(c, a, { stdio: 'inherit' });
+const id = process.env.BUILD_ID;
+if (!/^b[a-z0-9]+$/.test(id)) throw new Error('bad id');
+const c = JSON.parse(fs.readFileSync(`input/${id}.json`, 'utf8'));
+if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(c.appId)) throw new Error('bad app id');
+if (!/^[0-9A-Za-z._-]{1,20}$/.test(c.vn) || !/^[1-9][0-9]{0,8}$/.test(c.vc)) throw new Error('bad version');
+
+fs.mkdirSync('www', { recursive: true });
+const cfg = { appId: c.appId, appName: c.name, webDir: 'www', zoomEnabled: !!c.zoom };
+const page = t => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body dir="rtl" style="font-family:sans-serif;text-align:center;padding:40px">${t}`;
+if (c.url) {
+  if (!/^https?:\/\//i.test(c.url)) throw new Error('bad url');
+  fs.writeFileSync('www/index.html', page('...'));
+  fs.writeFileSync('www/error.html', page('<p>اتصال برقرار نشد. اینترنت را بررسی کنید.</p><button onclick="history.back()">تلاش دوباره</button>'));
+  cfg.server = { url: c.url, cleartext: true, errorPath: 'error.html', allowNavigation: [new URL(c.url).hostname] };
+} else fs.copyFileSync(`input/${id}.html`, 'www/index.html');
+fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg));
+
+run('npm', 'init', '-y');
+run('npm', 'install', '@capacitor/core', '@capacitor/cli', '@capacitor/android');
+run('npx', 'cap', 'add', 'android');
+run('npx', 'cap', 'sync', 'android');
+
+const edit = (f, fn) => fs.writeFileSync(f, fn(fs.readFileSync(f, 'utf8')));
+const main = 'android/app/src/main';
+edit('android/app/build.gradle', s => s.replace(/versionCode \d+/, `versionCode ${c.vc}`).replace(/versionName "[^"]*"/, `versionName "${c.vn}"`));
+
+const P = {
+  storage: ['READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'READ_MEDIA_AUDIO'],
+  gps: ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION'],
+  camera: ['CAMERA'],
+  audio: ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS'],
+  video: ['CAMERA', 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS'],
+};
+const perms = new Set(Object.keys(P).flatMap(k => (c.perms[k] ? P[k] : [])));
+edit(`${main}/AndroidManifest.xml`, s => {
+  if (!c.perms.internet && !c.url) s = s.replace(/.*android\.permission\.INTERNET.*\n/, '');
+  s = s.replace('</manifest>', [...perms].map(p => `    <uses-permission android:name="android.permission.${p}" />\n`).join('') + '</manifest>');
+  if (c.orient === 'portrait' || c.orient === 'landscape') s = s.replace('<activity', `<activity android:screenOrientation="${c.orient}"`);
+  return s;
+});
+if (c.full) edit(`${main}/res/values/styles.xml`, s => s.replaceAll('<item name="windowNoTitle">true</item>', '$&<item name="android:windowFullscreen">true</item>'));
+const host = c.url ? new URL(c.url).hostname.replace(/^www\./, '') : 'localhost';
+const iap = c.iap && !c.url;
+if (iap && !/^[A-Za-z0-9+\/=]+$/.test(c.rsa)) throw new Error('bad rsa');
+
+const billing = `
+  private IabHelper helper;
+  private boolean setup = false, busy = false;
+
+  private void done(int id, boolean ok, String msg) {
+    busy = false;
+    runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
+      "window.__pay(" + id + "," + ok + "," + JSONObject.quote(String.valueOf(msg)) + ")", null));
+  }
+
+  private void start(int id, String sku, boolean buy, boolean consume) {
+    runOnUiThread(() -> {
+      if (busy) { bridge.getWebView().evaluateJavascript("window.__pay(" + id + ",false,'busy')", null); return; }
+      busy = true;
+      try {
+        if (setup) { query(id, sku, buy, consume); return; }
+        helper = new IabHelper(this, ${JSON.stringify(c.rsa)});
+        helper.startSetup(r -> {
+          if (!r.isSuccess()) { done(id, false, r.getMessage()); return; }
+          setup = true;
+          query(id, sku, buy, consume);
+        });
+      } catch (Exception e) { done(id, false, e.getMessage()); }
+    });
+  }
+
+  private void query(int id, String sku, boolean buy, boolean consume) {
+    try {
+      helper.queryInventoryAsync(true, Arrays.asList(sku), (r, inv) -> {
+        if (!r.isSuccess()) { done(id, false, r.getMessage()); return; }
+        Purchase owned = inv.getPurchase(sku);
+        if (!buy) { done(id, true, owned != null ? "1" : "0"); return; }
+        if (owned != null) { finishBuy(id, owned, consume); return; }
+        runOnUiThread(() -> {
+          try {
+            helper.launchPurchaseFlow(this, sku, (res, p) -> {
+              if (res.isFailure() || p == null) done(id, false, res.getMessage());
+              else finishBuy(id, p, consume);
+            }, "");
+          } catch (Exception e) { done(id, false, e.getMessage()); }
+        });
+      });
+    } catch (Exception e) { done(id, false, e.getMessage()); }
+  }
+
+  private void finishBuy(int id, Purchase p, boolean consume) {
+    if (!consume) { done(id, true, p.getToken()); return; }
+    runOnUiThread(() -> {
+      try {
+        helper.consumeAsync(p, (x, r) -> done(id, r.isSuccess(), r.isSuccess() ? p.getToken() : r.getMessage()));
+      } catch (Exception e) { done(id, false, e.getMessage()); }
+    });
+  }
+
+  class Pay {
+    @JavascriptInterface public void buy(int id, String sku, boolean consume) { start(id, sku, true, consume); }
+    @JavascriptInterface public void has(int id, String sku) { start(id, sku, false, false); }
+  }
+
+  @Override
+  public void onDestroy() {
+    try { if (helper != null) helper.dispose(); } catch (Exception e) {}
+    super.onDestroy();
+  }
+`;
+
+fs.writeFileSync(`${main}/java/${c.appId.replaceAll('.', '/')}/MainActivity.java`, `package ${c.appId};
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.*;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
+${iap ? `import java.util.Arrays;
+import org.json.JSONObject;
+import ir.myket.billingclient.IabHelper;
+import ir.myket.billingclient.util.Purchase;` : ''}
+
+public class MainActivity extends BridgeActivity {
+  @Override
+  public void onCreate(Bundle b) {
+    super.onCreate(b);
+    ${c.awake ? 'getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);' : ''}
+    ${iap ? 'bridge.getWebView().addJavascriptInterface(new Pay(), "NativePay");' : ''}
+    bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
+      @Override
+      public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+        Uri u = req.getUrl();
+        String s = String.valueOf(u.getScheme()), h = String.valueOf(u.getHost());
+        if (s.equals("data") || s.equals("blob") || s.equals("about")) return false;
+        boolean web = s.equals("http") || s.equals("https");
+        if (web && (h.equals("${host}") || h.endsWith(".${host}"))) return false;
+        if (web && !req.isForMainFrame()) return false;
+        if (${!!c.links}) {
+          try {
+            Intent i = s.equals("intent") ? Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, u);
+            i.addCategory(Intent.CATEGORY_BROWSABLE);
+            i.setComponent(null);
+            i.setSelector(null);
+            startActivity(i);
+          } catch (Exception e) {}
+        }
+        return true;
+      }
+    });
+  }
+${iap ? billing : ''}}
+`);
+
+if (iap) {
+  const [app, bind, perm] = c.store === 'myket'
+    ? ['ir.mservices.market', 'ir.mservices.market.InAppBillingService.BIND', 'ir.mservices.market.BILLING']
+    : ['com.farsitel.bazaar', 'ir.cafebazaar.pardakht.InAppBillingService.BIND', 'com.farsitel.bazaar.permission.PAY_THROUGH_BAZAAR'];
+  fs.appendFileSync('android/app/build.gradle', `
+repositories { maven { url 'https://jitpack.io' } }
+android { defaultConfig { manifestPlaceholders += [marketApplicationId: '${app}', marketBindAddress: '${bind}', marketPermission: '${perm}'] } }
+dependencies { implementation 'com.github.myketstore:myket-billing-client:2.3' }
+`);
+  const js = `<script>(()=>{let n=0;const w={};
+window.__pay=(i,ok,d)=>{const p=w[i];delete w[i];if(p)ok?p[0](d):p[1](new Error(d))};
+const call=(f,...a)=>new Promise((r,j)=>{const i=++n;w[i]=[r,j];NativePay[f](i,...a)});
+window.Pay={buy:(s,c)=>call('buy',s,!!c),has:s=>call('has',s).then(x=>x==='1')};})();<\/script>`;
+  edit('www/index.html', h => /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + js) : js + h);
+  run('npx', 'cap', 'sync', 'android');
+}
+
+if (fs.existsSync(`input/${id}-48.png`)) {
+  fs.rmSync(`${main}/res/mipmap-anydpi-v26`, { recursive: true, force: true });
+  for (const [d, s] of [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192]])
+    for (const n of ['ic_launcher', 'ic_launcher_round', 'ic_launcher_foreground'])
+      fs.copyFileSync(`input/${id}-${s}.png`, `${main}/res/mipmap-${d}/${n}.png`);
+}
+
+fs.mkdirSync('keys', { recursive: true });
+if (!fs.existsSync('keys/release.keystore')) run('keytool', '-genkeypair', '-keystore', 'keys/release.keystore', '-storepass', 'html2apk', '-keypass', 'html2apk', '-alias', 'app', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=HTML2APK');
+fs.appendFileSync('android/app/build.gradle', `
+android {
+  signingConfigs { release { storeFile file('../../keys/release.keystore'); storePassword 'html2apk'; keyAlias 'app'; keyPassword 'html2apk' } }
+  buildTypes { release { signingConfig signingConfigs.release } }
+}
+`);
+</script>
+<script>
+const $=id=>document.getElementById(id),L=localStorage;
+// توکن گیت‌هاب در فایل ذخیره نمی‌شود؛ بار اول پرسیده می‌شود و فقط روی همین دستگاه می‌ماند
+const TK='h2a_gh_token';
+const S={token:(()=>{try{return L.getItem(TK)||''}catch(e){return ''}})(),user:'',repo:'html2apk-builds',br:'main'};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const b64=s=>btoa(unescape(encodeURIComponent(s)));
+const rp=()=>`/repos/${S.user}/${S.repo}`;
+
+async function gh(p,o={}){
+  const h={Authorization:'Bearer '+S.token,Accept:o.raw?'application/vnd.github.raw+json':'application/vnd.github+json'};
+  if(o.body)h['Content-Type']='application/json';
+  return fetch('https://api.github.com'+p,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined,cache:'no-store'});
+}
+async function ghj(p,o){
+  const r=await gh(p,o);let j=null;
+  try{j=await r.json()}catch(e){}
+  return{ok:r.ok,status:r.status,j};
+}
+async function putFile(path,content,msg,nw){
+  for(let i=0;i<4;i++){
+    const body={message:msg,content,branch:S.br};
+    if(!(nw&&i===0)){
+      const g=await ghj(`${rp()}/contents/${path}?ref=${S.br}`);
+      if(g.ok&&g.j&&g.j.sha)body.sha=g.j.sha;
+    }
+    const r=await ghj(`${rp()}/contents/${path}`,{method:'PUT',body});
+    if(r.ok)return r;
+    if(i===3)throw new Error((r.j&&r.j.message)||('HTTP '+r.status));
+    await sleep(2000);
+  }
+}
+const pn=()=>$('pn').textContent=$('an').value.trim()||'برنامه';
+$('an').oninput=pn;
+
+let ic=null;const SZ=[48,72,96,144,192];
+function rs(img,s){
+  const c=document.createElement('canvas');c.width=c.height=s;
+  const m=Math.min(img.width,img.height);
+  c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,s,s);
+  return c.toDataURL('image/png');
+}
+function noIcon(){ic=null;$('pv').classList.add('hid');$('ph').classList.remove('hid');$('ir').classList.add('hid');$('if').value=''}
+$('ir').onclick=noIcon;
+$('if').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const img=new Image();
+  img.onload=()=>{
+    ic=SZ.map(s=>({s,d:rs(img,s).split(',')[1]}));
+    $('pv').src=rs(img,192);$('pv').classList.remove('hid');$('ph').classList.add('hid');$('ir').classList.remove('hid');
+    URL.revokeObjectURL(img.src);
+  };
+  img.onerror=()=>{noIcon();alert('این تصویر خوانده نشد.')};
+  img.src=URL.createObjectURL(f);
+};
+
+
+const tkUI=()=>{
+  const has=!!S.token;
+  $('tkform').classList.toggle('hid',has);$('tkc').classList.toggle('hid',!has);
+  $('tkst').textContent=has?'✓ توکن ذخیره شده است و دیگر پرسیده نمی‌شود.':'برای ساخت APK، یک بار توکن گیت‌هاب را وارد کنید (راهنما پایین‌تر است).';
+};
+$('tks').onclick=()=>{
+  const t=$('tkin').value.trim();
+  if(!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(t))return alert('توکن درست به نظر نمی‌رسد. باید با ghp_ یا github_pat_ شروع شود.');
+  S.token=t;try{L.setItem(TK,t)}catch(e){}
+  $('tkin').value='';tkUI();
+};
+$('tkc').onclick=()=>{if(!confirm('توکن ذخیره‌شده از این دستگاه پاک شود؟'))return;S.token='';try{L.removeItem(TK)}catch(e){}tkUI()};
+tkUI();
+
+async function prepare(){
+  if(!S.token){$('tk').scrollIntoView({behavior:'smooth'});throw new Error('اول توکن گیت‌هاب را در کادر «توکن گیت‌هاب» ذخیره کنید.')}
+  const u=await ghj('/user');
+  if(!u.ok){S.token='';try{L.removeItem(TK)}catch(e){}tkUI();$('tk').scrollIntoView({behavior:'smooth'});throw new Error('توکن معتبر نیست یا منقضی شده است. توکن جدید را در کادر «توکن گیت‌هاب» وارد کنید.')}
+  S.user=u.j.login;
+  let r=await ghj(rp());
+  if(r.status===404)r=await ghj('/user/repos',{method:'POST',body:{name:S.repo,private:true,auto_init:true}});
+  if(!r.ok)throw new Error('دسترسی به فضای ساخت ممکن نشد.');
+  S.br=r.j.default_branch||'main';
+  await sync('scripts/build.mjs',$('bjs').textContent);
+  await sync('.github/workflows/build.yml',$('wf').textContent);
+}
+async function sync(path,text){
+  const r=await gh(`${rp()}/contents/${path}?ref=${S.br}`,{raw:1});
+  if(r.ok&&(await r.text())===text)return;
+  await putFile(path,b64(text),'Update '+path);
+}
+
+const mode=()=>{const f=$('file').files[0];$('mode').textContent=f?'آفلاین: '+f.name:$('url').value.trim()?'آنلاین: برنامه همین لینک را باز می‌کند.':'هنوز چیزی انتخاب نشده.'};
+const autoId=()=>{if(!$('ai').value)$('ai').value='com.html2apk.app'+Math.random().toString(36).slice(2,7).replace(/[0-9]/g,'x')};
+$('url').oninput=()=>{$('file').value='';mode();autoId()};
+$('file').onchange=e=>{
+  const f=e.target.files[0];if(f){$('url').value='';if(!$('an').value){$('an').value=f.name.replace(/\.html?$/i,'');pn()}autoId()}
+  mode();
+};
+
+$('iap').onchange=()=>$('iapbox').classList.toggle('hid',!$('iap').checked);
+
+const st=t=>$('st').textContent=t;
+const fail=t=>{$('er').textContent=t;$('bar').classList.add('hid')};
+
+$('bb').onclick=async()=>{
+  const f=$('file').files[0],url=$('url').value.trim(),name=$('an').value.trim(),aid=$('ai').value.trim(),vn=$('vn').value.trim(),vc=$('vc').value.trim();
+  $('pg').classList.remove('hid');$('res').classList.add('hid');$('er').textContent='';$('bar').classList.remove('hid');st('');
+  if(!f&&!url)return fail('لینک سایت را بنویسید یا فایل HTML را انتخاب کنید.');
+  if(!f&&!/^https?:\/\/[^\s]+$/i.test(url))return fail('لینک باید با https:// شروع شود.');
+  if(!name)return fail('نام برنامه را وارد کنید.');
+  if(!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(aid))return fail('شناسهٔ بسته باید انگلیسی و مثل com.myname.game باشد.');
+  if(!/^[0-9A-Za-z._-]{1,20}$/.test(vn))return fail('نام نسخه فقط حرف انگلیسی، عدد و نقطه باشد (مثل 1.0).');
+  if(!/^[1-9][0-9]{0,8}$/.test(vc))return fail('شمارهٔ نسخه باید عدد صحیح و بزرگ‌تر از صفر باشد.');
+  const iap=$('iap').checked,rsa=$('rsa').value.replace(/\s/g,'');
+  if(iap&&!f)return fail('پرداخت درون‌برنامه‌ای فقط برای برنامهٔ ساخته‌شده از فایل HTML است.');
+  if(iap&&!/^[A-Za-z0-9+\/=]{100,}$/.test(rsa))return fail('کلید RSA را کامل از پنل فروشگاه کپی کنید.');
+  $('bb').disabled=true;
+  const id='b'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const perms={};['internet','storage','gps','camera','audio','video'].forEach(k=>perms[k]=$('p_'+k).checked);
+  const cfg={name,appId:aid,vn,vc,url:f?'':url,perms,orient:$('or').value,full:$('fs').checked,awake:$('awake').checked,zoom:$('zoom').checked,links:$('links').checked,iap,store:$('store').value,rsa:iap?rsa:''};
+  try{
+    st('بررسی ابزار ساخت...');
+    await prepare();
+    st('در حال آپلود...');
+    if(f){
+      const d=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
+      await putFile(`input/${id}.html`,d,'Input '+id,1);
+    }
+    await putFile(`input/${id}.json`,b64(JSON.stringify(cfg)),'Config '+id,1);
+    if(ic)for(const x of ic)await putFile(`input/${id}-${x.s}.png`,x.d,'Icon '+id,1);
+    st('در حال شروع ساخت...');
+    let ok=false;
+    for(let i=0;i<10&&!ok;i++){
+      const r=await ghj(`${rp()}/actions/workflows/build.yml/dispatches`,{method:'POST',body:{ref:S.br,inputs:{build_id:id}}});
+      ok=r.ok;if(!ok)await sleep(3000);
+    }
+    if(!ok)throw new Error('شروع ساخت ناموفق بود.');
+    const t0=Date.now();let run=null;
+    while(Date.now()-t0<25*60000){
+      await sleep(7000);
+      const s=Math.round((Date.now()-t0)/1000);
+      try{
+        const r=await ghj(`${rp()}/actions/runs?event=workflow_dispatch&per_page=30`);
+        run=r.ok&&r.j.workflow_runs.find(x=>x.display_title==='Build '+id);
+      }catch(e){st('اتصال قطع شده، دوباره تلاش می‌شود...');continue}
+      if(!run){st('در صف... '+s+' ثانیه');continue}
+      if(run.status==='completed')break;
+      st('در حال ساخت... '+s+' ثانیه (معمولاً ۵ تا ۱۰ دقیقه)');
+    }
+    if(!run||run.status!=='completed')throw new Error('زمان انتظار تمام شد.');
+    if(run.conclusion!=='success'){
+      const j=await ghj(`${rp()}/actions/runs/${run.id}/jobs`);
+      const step=j.ok&&j.j.jobs.flatMap(x=>x.steps||[]).find(x=>x.conclusion==='failure');
+      throw new Error('ساخت ناموفق بود'+(step?' (مرحلهٔ '+step.name+')':'')+'. گزارش: '+run.html_url);
+    }
+    const link=async()=>{
+      const r=await ghj(`${rp()}/contents/output/${id}.apk?ref=${S.br}`);
+      if(!r.ok||!r.j.download_url)throw new Error('فایل APK پیدا نشد.');
+      return r.j.download_url;
+    };
+    await link();
+    $('dl').onclick=async()=>{try{location.href=await link()}catch(e){fail(e.message)}};
+    $('cp').onclick=async()=>{try{const l=await link();try{await navigator.clipboard.writeText(l);st('لینک کپی شد.')}catch(e){prompt('این لینک را کپی کنید:',l)}}catch(e){fail(e.message)}};
+    $('bar').classList.add('hid');st('APK آماده است.');$('res').classList.remove('hid');
+  }catch(e){fail(e.message);st('')}
+  finally{$('bb').disabled=false}
+};
+</script>
+</body>
+</html>
