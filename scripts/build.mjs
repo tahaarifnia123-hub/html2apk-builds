@@ -1,10 +1,17 @@
 import fs from 'fs';
+import crypto from 'crypto';
 import { execFileSync } from 'child_process';
 const run = (c, ...a) => execFileSync(c, a, { stdio: 'inherit' });
 const id = process.env.BUILD_ID;
 if (!/^b[a-z0-9]+$/.test(id)) throw new Error('bad id');
 const c = JSON.parse(fs.readFileSync(`input/${id}.json`, 'utf8'));
 if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(c.appId)) throw new Error('bad app id');
+const JR = 'abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null'.split(' ');
+if (c.appId.split('.').some(x => JR.includes(x))) throw new Error('app id contains a Java reserved word');
+c.target = c.target || 'apk'; c.kt = c.kt || 'app';
+const TASKS = { apk: 'assembleRelease', aab: 'bundleRelease', both: 'assembleRelease bundleRelease', debug: 'assembleDebug' }[c.target];
+if (!TASKS || !['app', 'legacy'].includes(c.kt)) throw new Error('bad target');
+fs.appendFileSync(process.env.GITHUB_ENV, `TASKS=${TASKS}\nTARGET=${c.target}\n`);
 if (!/^[0-9A-Za-z._-]{1,20}$/.test(c.vn) || !/^[1-9][0-9]{0,8}$/.test(c.vc)) throw new Error('bad version');
 
 fs.mkdirSync('www', { recursive: true });
@@ -15,11 +22,53 @@ if (c.url) {
   fs.writeFileSync('www/index.html', page('...'));
   fs.writeFileSync('www/error.html', page('<p>اتصال برقرار نشد. اینترنت را بررسی کنید.</p><button onclick="history.back()">تلاش دوباره</button>'));
   cfg.server = { url: c.url, cleartext: true, errorPath: 'error.html', allowNavigation: [new URL(c.url).hostname] };
+} else if (c.zip) {
+//#PREP-START
+  const z = `input/${id}.zip`;
+  if (fs.statSync(z).size > 25 * 1024 * 1024) throw new Error('zip too large');
+  fs.mkdirSync('src', { recursive: true });
+  run('unzip', '-q', '-o', z, '-d', 'src');
+  run('find', 'src', '-type', 'l', '-delete');
+  let root = 'src';
+  const ent = fs.readdirSync(root).filter(n => n !== '__MACOSX');
+  if (ent.length === 1 && fs.statSync(`${root}/${ent[0]}`).isDirectory()) root = `${root}/${ent[0]}`;
+  const findIdx = (d, depth) => {
+    if (fs.existsSync(`${d}/index.html`)) return d;
+    if (depth >= 3) return null;
+    for (const n of fs.readdirSync(d)) {
+      if (n === 'node_modules' || n.startsWith('.')) continue;
+      if (fs.statSync(`${d}/${n}`).isDirectory()) { const r = findIdx(`${d}/${n}`, depth + 1); if (r) return r; }
+    }
+    return null;
+  };
+  let out;
+  if (fs.existsSync(`${root}/package.json`)) {
+    const pj = JSON.parse(fs.readFileSync(`${root}/package.json`, 'utf8'));
+    if (!pj.scripts || !pj.scripts.build) throw new Error('package.json has no build script');
+    run('npm', '--prefix', root, 'install', '--no-audit', '--no-fund', '--ignore-scripts');
+    run('npm', '--prefix', root, 'run', 'build');
+    out = ['dist', 'build', 'out'].map(n => `${root}/${n}`).find(d => fs.existsSync(`${d}/index.html`));
+    if (!out) throw new Error('build output with index.html not found (dist/build/out)');
+  } else {
+    out = findIdx(root, 0);
+    if (!out) {
+      const h = fs.readdirSync(root).filter(n => /\.html?$/i.test(n));
+      if (h.length !== 1) throw new Error('main HTML file not found (need index.html)');
+      fs.copyFileSync(`${root}/${h[0]}`, `${root}/index.html`); out = root;
+    }
+  }
+  fs.cpSync(out, 'www', { recursive: true, filter: p => !/(^|\/)(node_modules|\.git)(\/|$)/.test(p) });
+//#PREP-END
+  const idx = fs.readFileSync('www/index.html', 'utf8');
+  for (const m of idx.matchAll(/(?:src|href)=["']([^"':#?]+)/g)) {
+    const f = m[1].replace(/^\//, '');
+    if (f && !fs.existsSync(`www/${f}`)) console.log(`::warning::missing file referenced in index.html: ${f}`);
+  }
 } else fs.copyFileSync(`input/${id}.html`, 'www/index.html');
 fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg));
 
 run('npm', 'init', '-y');
-run('npm', 'install', '@capacitor/core', '@capacitor/cli', '@capacitor/android');
+run('npm', 'install', '@capacitor/core@8', '@capacitor/cli@8', '@capacitor/android@8');
 run('npx', 'cap', 'add', 'android');
 run('npx', 'cap', 'sync', 'android');
 
@@ -181,10 +230,17 @@ if (fs.existsSync(`input/${id}-48.png`)) {
 }
 
 fs.mkdirSync('keys', { recursive: true });
-if (!fs.existsSync('keys/release.keystore')) run('keytool', '-genkeypair', '-keystore', 'keys/release.keystore', '-storepass', 'html2apk', '-keypass', 'html2apk', '-alias', 'app', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=HTML2APK');
+let ks = 'keys/release.keystore', pw = 'html2apk';
+const mk = (f, w, dn) => run('keytool', '-genkeypair', '-keystore', f, '-storepass', w, '-keypass', w, '-alias', 'app', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', dn);
+if (c.kt === 'legacy') { if (!fs.existsSync(ks)) mk(ks, pw, 'CN=HTML2APK'); }
+else {
+  ks = `keys/${c.appId}.keystore`; const pf = `keys/${c.appId}.pass`;
+  if (fs.existsSync(ks)) { if (!fs.existsSync(pf)) throw new Error('key password file missing'); pw = fs.readFileSync(pf, 'utf8').trim(); }
+  else { pw = crypto.randomBytes(18).toString('hex'); fs.writeFileSync(pf, pw); mk(ks, pw, `CN=${c.appId}`); }
+}
 fs.appendFileSync('android/app/build.gradle', `
 android {
-  signingConfigs { release { storeFile file('../../keys/release.keystore'); storePassword 'html2apk'; keyAlias 'app'; keyPassword 'html2apk' } }
+  signingConfigs { release { storeFile file('../../${ks}'); storePassword '${pw}'; keyAlias 'app'; keyPassword '${pw}' } }
   buildTypes { release { signingConfig signingConfigs.release } }
 }
 `);
