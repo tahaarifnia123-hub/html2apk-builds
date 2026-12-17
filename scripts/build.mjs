@@ -9,6 +9,7 @@ if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(c.appId)) throw new Error('bad
 const JR = 'abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null'.split(' ');
 if (c.appId.split('.').some(x => JR.includes(x))) throw new Error('app id contains a Java reserved word');
 c.target = c.target || 'apk'; c.kt = c.kt || 'app';
+for (const k of ['secure', 'nosel', 'immersive', 'dl', 'noscroll']) c[k] = c[k] === true;
 const TASKS = { apk: 'assembleRelease', aab: 'bundleRelease', both: 'assembleRelease bundleRelease', debug: 'assembleDebug' }[c.target];
 if (!TASKS || !['app', 'legacy'].includes(c.kt)) throw new Error('bad target');
 fs.appendFileSync(process.env.GITHUB_ENV, `TASKS=${TASKS}\nTARGET=${c.target}\n`);
@@ -16,6 +17,7 @@ if (!/^[0-9A-Za-z._-]{1,20}$/.test(c.vn) || !/^[1-9][0-9]{0,8}$/.test(c.vc)) thr
 
 fs.mkdirSync('www', { recursive: true });
 const cfg = { appId: c.appId, appName: c.name, webDir: 'www', zoomEnabled: !!c.zoom };
+if (/^#[0-9a-fA-F]{6}$/.test(String(c.bg || ''))) cfg.backgroundColor = c.bg;
 const page = t => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body dir="rtl" style="font-family:sans-serif;text-align:center;padding:40px">${t}`;
 if (c.url) {
   if (!/^https?:\/\//i.test(c.url)) throw new Error('bad url');
@@ -179,6 +181,11 @@ public class MainActivity extends BridgeActivity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     ${c.awake ? 'getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);' : ''}
+    ${c.secure ? 'getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);' : ''}
+    ${c.nosel ? 'bridge.getWebView().setLongClickable(false); bridge.getWebView().setOnLongClickListener(v -> true); bridge.getWebView().setHapticFeedbackEnabled(false);' : ''}
+    ${c.noscroll ? 'bridge.getWebView().setOverScrollMode(android.view.View.OVER_SCROLL_NEVER); bridge.getWebView().setVerticalScrollBarEnabled(false); bridge.getWebView().setHorizontalScrollBarEnabled(false);' : ''}
+    ${c.dl ? 'bridge.getWebView().setDownloadListener((du, dua, dcd, dmt, dlen) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(du))); } catch (Exception ex) {} });' : ''}
+    ${c.immersive ? 'androidx.core.view.WindowInsetsControllerCompat wic = androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()); wic.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); wic.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());' : ''}
     ${iap ? 'bridge.getWebView().addJavascriptInterface(new Pay(), "NativePay");' : ''}
     bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
       @Override
