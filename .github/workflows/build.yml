@@ -28,19 +28,21 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew $TASKS
       - name: Save APK
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk /tmp/out.apk
-          cp keys/release.keystore /tmp/ks
+          mkdir -p /tmp/o && cp -r keys /tmp/keys
+          if [ "$TARGET" = debug ]; then cp android/app/build/outputs/apk/debug/app-debug.apk "/tmp/o/$BUILD_ID.apk"; fi
+          if [ "$TARGET" = apk ] || [ "$TARGET" = both ]; then cp android/app/build/outputs/apk/release/app-release.apk "/tmp/o/$BUILD_ID.apk"; fi
+          if [ "$TARGET" = aab ] || [ "$TARGET" = both ]; then cp android/app/build/outputs/bundle/release/app-release.aab "/tmp/o/$BUILD_ID.aab"; fi
           git config user.name html2apk
           git config user.email html2apk@users.noreply.github.com
           for i in 1 2 3 4 5 6; do
             git fetch -q origin "$BR"
             git reset -q --hard "origin/$BR"
             mkdir -p output keys
-            cp /tmp/out.apk "output/$BUILD_ID.apk"
-            [ -f keys/release.keystore ] || cp /tmp/ks keys/release.keystore
+            cp /tmp/o/* output/
+            cp -rn /tmp/keys/. keys/
             git rm -q --ignore-unmatch "input/$BUILD_ID.*" "input/$BUILD_ID-*"
             git add output keys
             git commit -qm "APK $BUILD_ID"
