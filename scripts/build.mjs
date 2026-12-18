@@ -386,7 +386,23 @@ if (fs.existsSync(`input/${id}-48.png`)) {
 fs.mkdirSync('keys', { recursive: true });
 let ks = 'keys/release.keystore', pw = 'html2apk';
 const mk = (f, w, dn) => run('keytool', '-genkeypair', '-keystore', f, '-storepass', w, '-keypass', w, '-alias', 'app', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', dn);
-if (c.kt === 'legacy') { if (!fs.existsSync(ks)) mk(ks, pw, 'CN=HTML2APK'); }
+let found = null;
+if (/^[0-9A-F]{64}$/.test(String(c.sig || ''))) {
+  for (const n of fs.existsSync('keys') ? fs.readdirSync('keys').filter(x => x.endsWith('.keystore')) : []) {
+    const f = `keys/${n}`, pf = `keys/${n.replace(/\.keystore$/, '')}.pass`;
+    const p = n === 'release.keystore' ? 'html2apk' : (fs.existsSync(pf) ? fs.readFileSync(pf, 'utf8').trim() : '');
+    if (!p) continue;
+    try {
+      const o = execFileSync('keytool', ['-list', '-v', '-keystore', f, '-storepass', p], { stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+      const m = o.match(/SHA256:\s*([0-9A-Fa-f:]+)/);
+      if (m && m[1].replace(/:/g, '').toUpperCase() === c.sig) { found = { ks: f, pw: p }; break; }
+    } catch (e) {}
+  }
+  if (!found) throw new Error('the update file signature does not match any key stored in this build space');
+  console.log('using the key of the update file: ' + found.ks);
+}
+if (found) { ks = found.ks; pw = found.pw; }
+else if (c.kt === 'legacy') { if (!fs.existsSync(ks)) mk(ks, pw, 'CN=HTML2APK'); }
 else {
   ks = `keys/${c.appId}.keystore`; const pf = `keys/${c.appId}.pass`;
   if (fs.existsSync(ks)) { if (!fs.existsSync(pf)) throw new Error('key password file missing'); pw = fs.readFileSync(pf, 'utf8').trim(); }
