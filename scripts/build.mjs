@@ -9,10 +9,13 @@ if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(c.appId)) throw new Error('bad
 const JR = 'abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null'.split(' ');
 if (c.appId.split('.').some(x => JR.includes(x))) throw new Error('app id contains a Java reserved word');
 c.target = c.target || 'apk'; c.kt = c.kt || 'app';
+c.tv = c.target === 'tv';
+c.pc = c.target === 'pc';
+if (c.tv) { c.target = 'apk'; c.orient = 'landscape'; }
 for (const k of ['secure', 'nosel', 'immersive', 'dl', 'noscroll']) c[k] = c[k] === true;
 c.backExit = c.backExit !== false;
 c.perms = c.perms || {};
-const TASKS = { apk: 'assembleRelease', aab: 'bundleRelease', both: 'assembleRelease bundleRelease', debug: 'assembleDebug' }[c.target];
+const TASKS = c.pc ? 'pc' : { apk: 'assembleRelease', aab: 'bundleRelease', both: 'assembleRelease bundleRelease', debug: 'assembleDebug' }[c.target];
 if (!TASKS || !['app', 'legacy'].includes(c.kt)) throw new Error('bad target');
 fs.appendFileSync(process.env.GITHUB_ENV, `TASKS=${TASKS}\nTARGET=${c.target}\n`);
 if (!/^[0-9A-Za-z._-]{1,20}$/.test(c.vn) || !/^[1-9][0-9]{0,8}$/.test(c.vc)) throw new Error('bad version');
@@ -71,6 +74,35 @@ if (c.url) {
 } else fs.copyFileSync(`input/${id}.html`, 'www/index.html');
 fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg));
 
+if (c.pc) {
+  const d = 'pcapp';
+  fs.mkdirSync(d, { recursive: true });
+  fs.cpSync('www', `${d}/www`, { recursive: true });
+  fs.copyFileSync('scripts/pc-main.js', `${d}/main.js`);
+  const hasIcon = fs.existsSync(`input/${id}-256.png`);
+  if (hasIcon) fs.copyFileSync(`input/${id}-256.png`, `${d}/icon.png`);
+  const safe = String(c.name).replace(/[^A-Za-z0-9 ._-]/g, '').trim() || c.appId.split('.').pop();
+  const vm = String(c.vn).match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
+  const ver = vm ? `${+vm[1]}.${+(vm[2] || 0)}.${+(vm[3] || 0)}` : `0.0.${c.vc}`;
+  fs.writeFileSync(`${d}/config.json`, JSON.stringify({
+    appId: c.appId, name: c.name, url: c.url || '', full: !!(c.full || c.immersive), zoom: !!c.zoom, links: !!c.links,
+    secure: c.secure, nosel: c.nosel, noscroll: c.noscroll, awake: !!c.awake,
+    bg: /^#[0-9a-fA-F]{6}$/.test(String(c.bg || '')) ? c.bg : '', perms: c.perms
+  }));
+  const win = { target: [{ target: 'portable', arch: ['x64'] }], signingHashAlgorithms: ['sha256'] };
+  if (hasIcon) win.icon = 'icon.png';
+  fs.writeFileSync(`${d}/package.json`, JSON.stringify({
+    name: 'app-' + id, version: ver, description: safe, author: 'HTML to APK', main: 'main.js',
+    devDependencies: { electron: '^33.0.0', 'electron-builder': '^25.1.8' },
+    build: {
+      appId: c.appId, productName: safe, asar: false, compression: 'maximum', electronLanguages: ['en-US', 'fa'],
+      directories: { output: 'dist' }, files: ['main.js', 'config.json', 'icon.png', 'www/**/*'],
+      win, portable: { artifactName: 'app.exe' }
+    }
+  }, null, 2));
+  process.exit(0);
+}
+
 run('npm', 'init', '-y');
 run('npm', 'install', '@capacitor/core@8', '@capacitor/cli@8', '@capacitor/android@8');
 if (c.perms.notify) run('npm', 'install', '@capacitor/local-notifications@8');
@@ -79,6 +111,11 @@ run('npx', 'cap', 'sync', 'android');
 
 const edit = (f, fn) => fs.writeFileSync(f, fn(fs.readFileSync(f, 'utf8')));
 const main = 'android/app/src/main';
+let banner = false;
+if (c.tv) {
+  fs.mkdirSync(`${main}/res/drawable-xhdpi`, { recursive: true });
+  if (fs.existsSync(`input/${id}-banner.png`)) { fs.copyFileSync(`input/${id}-banner.png`, `${main}/res/drawable-xhdpi/tv_banner.png`); banner = true; }
+}
 edit('android/app/build.gradle', s => s.replace(/versionCode \d+/, `versionCode ${c.vc}`).replace(/versionName "[^"]*"/, `versionName "${c.vn}"`));
 
 const P = {
@@ -94,6 +131,12 @@ edit(`${main}/AndroidManifest.xml`, s => {
   if (!c.perms.internet && !c.url) s = s.replace(/.*android\.permission\.INTERNET.*\n/, '');
   s = s.replace('</manifest>', [...perms].map(p => `    <uses-permission android:name="android.permission.${p}" />\n`).join('') + '</manifest>');
   if (c.orient === 'portrait' || c.orient === 'landscape') s = s.replace('<activity', `<activity android:screenOrientation="${c.orient}"`);
+  if (c.tv) {
+    s = s.replace(/<category android:name="android\.intent\.category\.LAUNCHER"\s*\/>/, m => m + '\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />');
+    if (banner) s = s.replace('<application', '<application android:banner="@drawable/tv_banner"');
+    const tf = ['android.software.leanback', 'android.hardware.touchscreen', 'android.hardware.camera', 'android.hardware.camera.autofocus', 'android.hardware.microphone', 'android.hardware.location', 'android.hardware.location.gps'];
+    s = s.replace('</manifest>', tf.map(f => `    <uses-feature android:name="${f}" android:required="false" />\n`).join('') + '</manifest>');
+  }
   return s;
 });
 if (c.full) edit(`${main}/res/values/styles.xml`, s => s.replaceAll('<item name="windowNoTitle">true</item>', '$&<item name="android:windowFullscreen">true</item>'));
@@ -271,6 +314,65 @@ function auto(){var ti=meta('notify-title'),bo=meta('notify-body');if(!ti&&!bo)r
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',auto);else auto();
 })();<\/script>`;
   edit('www/index.html', h => /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + nj) : nj + h);
+  run('npx', 'cap', 'sync', 'android');
+}
+
+if (c.tv && !c.url) {
+  const tj = `<script>(function(){
+var m=document.querySelector('meta[name="tv-nav"]');
+if(m&&m.getAttribute('content')==='off')return;
+var SEL='a[href],button,input,select,textarea,summary,[tabindex],[onclick],[role="button"]';
+function ok(e){
+  if(e.disabled||e.getAttribute('tabindex')==='-1')return false;
+  var r=e.getBoundingClientRect();
+  if(r.width<6||r.height<6)return false;
+  var s=getComputedStyle(e);
+  return s.visibility!=='hidden'&&s.display!=='none'&&s.pointerEvents!=='none';
+}
+function list(){return Array.prototype.filter.call(document.querySelectorAll(SEL),ok)}
+function prep(){Array.prototype.forEach.call(document.querySelectorAll('[onclick],[role="button"]'),function(e){if(!e.hasAttribute('tabindex'))e.setAttribute('tabindex','0')})}
+var st=document.createElement('style');
+st.textContent=':focus{outline:3px solid #ffd54a!important;outline-offset:2px!important}';
+(document.head||document.documentElement).appendChild(st);
+function ctr(r){return{x:r.left+r.width/2,y:r.top+r.height/2}}
+function move(k){
+  var all=list(),cur=document.activeElement,i=all.indexOf(cur),best=null,bs=1e9;
+  if(!all.length)return false;
+  if(i<0){
+    all.forEach(function(e){var r=e.getBoundingClientRect(),vis=r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth,sc=(vis?0:1e6)+r.top*3+r.left;if(sc<bs){bs=sc;best=e}});
+  }else{
+    var f=ctr(cur.getBoundingClientRect());
+    all.forEach(function(e){
+      if(e===cur)return;
+      var c=ctr(e.getBoundingClientRect()),dx=c.x-f.x,dy=c.y-f.y,p,q;
+      if(k==='ArrowRight'){p=dx;q=Math.abs(dy)}
+      else if(k==='ArrowLeft'){p=-dx;q=Math.abs(dy)}
+      else if(k==='ArrowDown'){p=dy;q=Math.abs(dx)}
+      else{p=-dy;q=Math.abs(dx)}
+      if(p<=2)return;
+      var sc=p+q*2.5;
+      if(sc<bs){bs=sc;best=e}
+    });
+  }
+  if(!best)return false;
+  best.focus();
+  if(best.scrollIntoView)best.scrollIntoView({block:'nearest',inline:'nearest'});
+  return true;
+}
+addEventListener('keydown',function(e){
+  if(e.defaultPrevented)return;
+  var k=e.key,t=e.target,tag=t&&t.tagName;
+  if(k==='ArrowUp'||k==='ArrowDown'||k==='ArrowLeft'||k==='ArrowRight'){
+    if((tag==='INPUT'||tag==='TEXTAREA')&&(k==='ArrowLeft'||k==='ArrowRight'))return;
+    if(move(k))e.preventDefault();
+  }else if(k==='Enter'&&t&&t!==document.body&&tag!=='INPUT'&&tag!=='TEXTAREA'&&tag!=='BUTTON'&&tag!=='A'&&tag!=='SELECT'&&tag!=='SUMMARY'){t.click()}
+},false);
+var tm=0;
+function later(){clearTimeout(tm);tm=setTimeout(prep,300)}
+function init(){prep();try{new MutationObserver(later).observe(document.documentElement,{childList:true,subtree:true})}catch(x){}}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();<\/script>`;
+  edit('www/index.html', h => /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + tj) : tj + h);
   run('npx', 'cap', 'sync', 'android');
 }
 
