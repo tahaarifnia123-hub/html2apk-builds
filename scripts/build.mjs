@@ -10,6 +10,8 @@ const JR = 'abstract assert boolean break byte case catch char class const conti
 if (c.appId.split('.').some(x => JR.includes(x))) throw new Error('app id contains a Java reserved word');
 c.target = c.target || 'apk'; c.kt = c.kt || 'app';
 for (const k of ['secure', 'nosel', 'immersive', 'dl', 'noscroll']) c[k] = c[k] === true;
+c.backExit = c.backExit !== false;
+c.perms = c.perms || {};
 const TASKS = { apk: 'assembleRelease', aab: 'bundleRelease', both: 'assembleRelease bundleRelease', debug: 'assembleDebug' }[c.target];
 if (!TASKS || !['app', 'legacy'].includes(c.kt)) throw new Error('bad target');
 fs.appendFileSync(process.env.GITHUB_ENV, `TASKS=${TASKS}\nTARGET=${c.target}\n`);
@@ -71,6 +73,7 @@ fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg));
 
 run('npm', 'init', '-y');
 run('npm', 'install', '@capacitor/core@8', '@capacitor/cli@8', '@capacitor/android@8');
+if (c.perms.notify) run('npm', 'install', '@capacitor/local-notifications@8');
 run('npx', 'cap', 'add', 'android');
 run('npx', 'cap', 'sync', 'android');
 
@@ -84,6 +87,7 @@ const P = {
   camera: ['CAMERA'],
   audio: ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS'],
   video: ['CAMERA', 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS'],
+  notify: ['POST_NOTIFICATIONS'],
 };
 const perms = new Set(Object.keys(P).flatMap(k => (c.perms[k] ? P[k] : [])));
 edit(`${main}/AndroidManifest.xml`, s => {
@@ -163,6 +167,17 @@ const billing = `
   }
 `;
 
+const backJava = c.backExit
+  ? `  private void onBackKey() { finishAffinity(); }
+`
+  : `  private void onBackKey() {
+    try {
+      bridge.getWebView().evaluateJavascript("(function(){try{if(typeof window.onAndroidBack==='function'){return window.onAndroidBack()===false?'exit':'handled'}var e=new CustomEvent('androidback',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented?'handled':'none'}catch(x){return 'none'}})()",
+        v -> { if (v == null || !v.contains("handled")) finishAffinity(); });
+    } catch (Exception ex) { finishAffinity(); }
+  }
+`;
+
 fs.writeFileSync(`${main}/java/${c.appId.replaceAll('.', '/')}/MainActivity.java`, `package ${c.appId};
 
 import android.content.Intent;
@@ -187,6 +202,7 @@ public class MainActivity extends BridgeActivity {
     ${c.dl ? 'bridge.getWebView().setDownloadListener((du, dua, dcd, dmt, dlen) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(du))); } catch (Exception ex) {} });' : ''}
     ${c.immersive ? 'androidx.core.view.WindowInsetsControllerCompat wic = androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()); wic.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); wic.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());' : ''}
     ${iap ? 'bridge.getWebView().addJavascriptInterface(new Pay(), "NativePay");' : ''}
+    getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) { @Override public void handleOnBackPressed() { onBackKey(); } });
     bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
       @Override
       public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
@@ -209,7 +225,7 @@ public class MainActivity extends BridgeActivity {
       }
     });
   }
-${iap ? billing : ''}}
+${backJava}${iap ? billing : ''}}
 `);
 
 if (iap) {
@@ -226,6 +242,35 @@ window.__pay=(i,ok,d)=>{const p=w[i];delete w[i];if(p)ok?p[0](d):p[1](new Error(
 const call=(f,...a)=>new Promise((r,j)=>{const i=++n;w[i]=[r,j];NativePay[f](i,...a)});
 window.Pay={buy:(s,c)=>call('buy',s,!!c),has:s=>call('has',s).then(x=>x==='1')};})();<\/script>`;
   edit('www/index.html', h => /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + js) : js + h);
+  run('npx', 'cap', 'sync', 'android');
+}
+
+if (c.perms.notify && !c.url) {
+  const nj = `<script>(function(){
+var base=7771;
+function LN(){return window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications}
+function perm(){var p=LN();if(!p)return Promise.resolve(false);
+  return p.checkPermissions().then(function(r){if(r.display==='granted')return true;
+    return p.requestPermissions().then(function(x){return x.display==='granted'})}).catch(function(){return false})}
+function num(x){x=parseInt(x,10);return isNaN(x)?base:x}
+function put(o,sch){return perm().then(function(ok){if(!ok)return false;
+  return LN().schedule({notifications:[{id:num(o.id),title:String(o.title||''),body:String(o.body||''),schedule:sch}]}).then(function(){return true})}).catch(function(){return false})}
+function hm(s){var a=String(s||'20:00').split(':');return{hour:Math.min(23,Math.max(0,parseInt(a[0],10)||0)),minute:Math.min(59,Math.max(0,parseInt(a[1],10)||0))}}
+window.Notify={
+  request:perm,
+  daily:function(o){var t=hm(o.time);return put(o,{on:{hour:t.hour,minute:t.minute},allowWhileIdle:true})},
+  after:function(o){return put(o,{at:new Date(Date.now()+(Number(o.hours)||24)*3600000),allowWhileIdle:true})},
+  cancel:function(id){var p=LN();return p?p.cancel({notifications:[{id:num(id)}]}).catch(function(){}):Promise.resolve()},
+  cancelAll:function(){var p=LN();if(!p)return Promise.resolve();return p.getPending().then(function(r){return r.notifications.length?p.cancel({notifications:r.notifications}):0}).catch(function(){})}
+};
+function meta(n){var m=document.querySelector('meta[name="'+n+'"]');return m?m.getAttribute('content'):''}
+function auto(){var ti=meta('notify-title'),bo=meta('notify-body');if(!ti&&!bo)return;
+  var after=meta('notify-after');
+  var o={id:base,title:ti,body:bo,time:meta('notify-time')||'20:00',hours:after};
+  Notify.cancel(base).then(function(){return after?Notify.after(o):Notify.daily(o)})}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',auto);else auto();
+})();<\/script>`;
+  edit('www/index.html', h => /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + nj) : nj + h);
   run('npx', 'cap', 'sync', 'android');
 }
 
