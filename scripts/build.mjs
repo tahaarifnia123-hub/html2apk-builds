@@ -221,12 +221,66 @@ const backJava = c.backExit
   }
 `;
 
+const dlJava = `
+  private java.io.OutputStream dlOut;
+  private String dlName = "", dlWhere = "Downloads";
+
+  class DL {
+    @JavascriptInterface public synchronized boolean begin(String name, String mime) {
+      try {
+        if (dlOut != null) { try { dlOut.close(); } catch (Exception e) {} dlOut = null; }
+        String n = String.valueOf(name).replace('/', '_').replace(':', '_').trim();
+        if (n.isEmpty()) n = "file";
+        int i = n.lastIndexOf('.');
+        String mt = i > 0 ? MimeTypeMap.getSingleton().getMimeTypeFromExtension(n.substring(i + 1).toLowerCase()) : null;
+        if (mt == null) mt = "application/octet-stream";
+        dlWhere = "Downloads";
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+          android.content.ContentValues v = new android.content.ContentValues();
+          v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, n);
+          v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mt);
+          v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+          Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+          dlOut = getContentResolver().openOutputStream(u);
+        } else {
+          try {
+            java.io.File d = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+            d.mkdirs();
+            dlOut = new java.io.FileOutputStream(new java.io.File(d, n));
+          } catch (Exception e) {
+            dlOut = new java.io.FileOutputStream(new java.io.File(getExternalFilesDir(null), n));
+            dlWhere = "the app folder";
+          }
+        }
+        dlName = n;
+        return dlOut != null;
+      } catch (Exception e) { dlOut = null; return false; }
+    }
+
+    @JavascriptInterface public synchronized boolean chunk(String b64) {
+      try { dlOut.write(android.util.Base64.decode(b64, android.util.Base64.DEFAULT)); return true; }
+      catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface public synchronized boolean end() {
+      try { if (dlOut == null) return false; dlOut.close(); dlOut = null; } catch (Exception e) { return false; }
+      final String nm = dlName, wh = dlWhere;
+      runOnUiThread(() -> {
+        android.widget.Toast.makeText(MainActivity.this, "Saved to " + wh + ": " + nm, android.widget.Toast.LENGTH_LONG).show();
+        try { bridge.getWebView().evaluateJavascript("window.onNativeSave&&window.onNativeSave(" + JSONObject.quote(nm) + ")", null); } catch (Exception e) {}
+      });
+      return true;
+    }
+  }
+`;
+
 fs.writeFileSync(`${main}/java/${c.appId.replaceAll('.', '/')}/MainActivity.java`, `package ${c.appId};
 
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
+import org.json.JSONObject;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 ${iap ? `import java.util.Arrays;
@@ -242,7 +296,8 @@ public class MainActivity extends BridgeActivity {
     ${c.secure ? 'getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);' : ''}
     ${c.nosel ? 'bridge.getWebView().setLongClickable(false); bridge.getWebView().setOnLongClickListener(v -> true); bridge.getWebView().setHapticFeedbackEnabled(false);' : ''}
     ${c.noscroll ? 'bridge.getWebView().setOverScrollMode(android.view.View.OVER_SCROLL_NEVER); bridge.getWebView().setVerticalScrollBarEnabled(false); bridge.getWebView().setHorizontalScrollBarEnabled(false);' : ''}
-    ${c.dl ? 'bridge.getWebView().setDownloadListener((du, dua, dcd, dmt, dlen) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(du))); } catch (Exception ex) {} });' : ''}
+    bridge.getWebView().addJavascriptInterface(new DL(), "NativeDL");
+    bridge.getWebView().setDownloadListener((du, dua, dcd, dmt, dlen) -> { try { if (du.startsWith("blob:") || du.startsWith("data:")) { bridge.getWebView().evaluateJavascript("window.__saveUrl&&window.__saveUrl(" + JSONObject.quote(du) + "," + JSONObject.quote(URLUtil.guessFileName(du, dcd, dmt)) + ")", null); } ${c.dl ? 'else { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(du))); }' : ''} } catch (Exception ex) {} });
     ${c.immersive ? 'androidx.core.view.WindowInsetsControllerCompat wic = androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()); wic.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); wic.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());' : ''}
     ${iap ? 'bridge.getWebView().addJavascriptInterface(new Pay(), "NativePay");' : ''}
     getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) { @Override public void handleOnBackPressed() { onBackKey(); } });
@@ -268,8 +323,40 @@ public class MainActivity extends BridgeActivity {
       }
     });
   }
-${backJava}${iap ? billing : ''}}
+${backJava}${dlJava}${iap ? billing : ''}}
 `);
+
+if (!c.url) {
+  const dj = `<script>(function(){
+if(!window.NativeDL)return;
+var CH=786432,Q=Promise.resolve();
+function fail(){if(window.onNativeSaveFail)window.onNativeSaveFail()}
+function saveBlob(b,name){
+  Q=Q.then(function(){return new Promise(function(res){
+    var ok=false;try{ok=NativeDL.begin(String(name||'file'),b.type||'')}catch(x){}
+    if(!ok){fail();res();return}
+    var pos=0;
+    function next(){
+      if(pos>=b.size){try{NativeDL.end()}catch(x){fail()}res();return}
+      var r=new FileReader();
+      r.onload=function(){var d=String(r.result),i=d.indexOf(',');try{NativeDL.chunk(d.slice(i+1))}catch(x){}next()};
+      r.onerror=function(){fail();res()};
+      try{r.readAsDataURL(b.slice(pos,pos+CH))}catch(x){fail();res();return}pos+=CH}
+    next()})}).catch(function(){})}
+window.__saveBlob=saveBlob;
+window.__saveUrl=function(u,name){fetch(u).then(function(r){return r.blob()}).then(function(b){saveBlob(b,name)}).catch(fail)};
+function loc(h){return typeof h==='string'&&(h.indexOf('blob:')===0||h.indexOf('data:')===0)}
+document.addEventListener('click',function(e){
+  var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;
+  if(a&&loc(a.href)){e.preventDefault();window.__saveUrl(a.href,a.getAttribute('download')||'file')}},true);
+var oc=HTMLAnchorElement.prototype.click;
+HTMLAnchorElement.prototype.click=function(){
+  if(this.hasAttribute('download')&&loc(this.href)){window.__saveUrl(this.href,this.getAttribute('download')||'file');return}
+  return oc.apply(this,arguments)};
+})();<\/script>`;
+  edit('www/index.html', h => /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + dj) : dj + h);
+  run('npx', 'cap', 'sync', 'android');
+}
 
 if (iap) {
   const [app, bind, perm] = c.store === 'myket'
