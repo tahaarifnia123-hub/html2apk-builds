@@ -12,7 +12,9 @@ c.target = c.target || 'apk'; c.kt = c.kt || 'app';
 c.tv = c.target === 'tv';
 c.pc = c.target === 'pc';
 if (c.tv) { c.target = 'apk'; c.orient = 'landscape'; }
-for (const k of ['secure', 'nosel', 'immersive', 'dl', 'noscroll']) c[k] = c[k] === true;
+for (const k of ['secure', 'nosel', 'immersive', 'dl', 'noscroll', 'lockDev', 'lockApp']) c[k] = c[k] === true;
+if (c.tv || c.pc) c.lockDev = c.lockApp = false;
+if (c.url) c.lockApp = false;
 c.backExit = c.backExit !== false;
 c.perms = c.perms || {};
 const TASKS = c.pc ? 'pc' : { apk: 'assembleRelease', aab: 'bundleRelease', both: 'assembleRelease bundleRelease', debug: 'assembleDebug' }[c.target];
@@ -274,6 +276,98 @@ const dlJava = `
   }
 `;
 
+const useLock = c.lockDev || c.lockApp;
+const lockInit = (c.lockDev ? 'bridge.getWebView().setVisibility(android.view.View.INVISIBLE);\n    ' : '') +
+  (c.lockApp ? 'bridge.getWebView().addJavascriptInterface(new FP(), "NativeFP");' : '');
+let lockJava = !useLock ? '' : `
+  private boolean authing = false;
+
+  private void prompt(int auth, androidx.biometric.BiometricPrompt.AuthenticationCallback cb) {
+    androidx.biometric.BiometricPrompt.PromptInfo.Builder p = new androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+      .setTitle("تأیید هویت").setAllowedAuthenticators(auth);
+    if ((auth & androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL) == 0) p.setNegativeButtonText("لغو");
+    new androidx.biometric.BiometricPrompt(this, androidx.core.content.ContextCompat.getMainExecutor(this), cb).authenticate(p.build());
+  }
+`;
+if (c.lockDev) lockJava += `
+  private boolean locked = true;
+  private long awayAt = 0;
+
+  private void unlock() {
+    authing = true;
+    final int auth = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK | androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+    if (androidx.biometric.BiometricManager.from(this).canAuthenticate(auth) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+      new android.app.AlertDialog.Builder(this).setCancelable(false)
+        .setMessage("برای ورود، ابتدا قفل صفحه یا اثر انگشت گوشی را فعال کنید.")
+        .setPositiveButton("تنظیمات", (d, w) -> { authing = false; startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)); })
+        .setNegativeButton("خروج", (d, w) -> finishAffinity()).show();
+      return;
+    }
+    prompt(auth, new androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+      @Override public void onAuthenticationSucceeded(androidx.biometric.BiometricPrompt.AuthenticationResult r) {
+        authing = false; locked = false; bridge.getWebView().setVisibility(android.view.View.VISIBLE);
+      }
+      @Override public void onAuthenticationError(int code, CharSequence msg) {
+        authing = false;
+        if (code != androidx.biometric.BiometricPrompt.ERROR_CANCELED) finishAffinity();
+      }
+    });
+  }
+
+  @Override public void onResume() { super.onResume(); if (locked && !authing) unlock(); }
+
+  @Override public void onStop() { super.onStop(); if (!authing && !locked) awayAt = android.os.SystemClock.elapsedRealtime(); }
+
+  @Override public void onStart() {
+    super.onStart();
+    if (awayAt > 0 && android.os.SystemClock.elapsedRealtime() - awayAt > 30000) {
+      locked = true; bridge.getWebView().setVisibility(android.view.View.INVISIBLE);
+    }
+    awayAt = 0;
+  }
+`;
+if (c.lockApp) lockJava += `
+  private void answer(int id, boolean ok) {
+    authing = false;
+    bridge.getWebView().evaluateJavascript("window.__fp&&window.__fp(" + id + "," + ok + ")", null);
+  }
+
+  class FP {
+    @JavascriptInterface public void ask(int id) {
+      runOnUiThread(() -> {
+        if (authing) { bridge.getWebView().evaluateJavascript("window.__fp&&window.__fp(" + id + ",false)", null); return; }
+        final int auth = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK;
+        if (androidx.biometric.BiometricManager.from(MainActivity.this).canAuthenticate(auth) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+          android.widget.Toast.makeText(MainActivity.this, "اثر انگشتی روی گوشی ثبت نشده است", android.widget.Toast.LENGTH_LONG).show();
+          answer(id, false); return;
+        }
+        authing = true;
+        prompt(auth, new androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+          @Override public void onAuthenticationSucceeded(androidx.biometric.BiometricPrompt.AuthenticationResult r) { answer(id, true); }
+          @Override public void onAuthenticationError(int code, CharSequence msg) { answer(id, false); }
+        });
+      });
+    }
+  }
+`;
+if (useLock) edit('android/app/build.gradle', s => s.replace(/dependencies\s*\{/, m => m + "\n    implementation 'androidx.biometric:biometric:1.1.0'"));
+if (c.lockApp) {
+  const fj = `<script>(function(){
+if(!window.NativeFP)return;
+var n=0,w={};
+window.__fp=function(i,ok){var f=w[i];delete w[i];if(f)f(ok)};
+window.Finger={ask:function(){return new Promise(function(r){w[++n]=r;NativeFP.ask(n)})}};
+var pass=null;
+document.addEventListener('click',function(e){
+  var el=e.target&&e.target.closest?e.target.closest('[data-finger]'):null;
+  if(!el||pass===el)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  window.Finger.ask().then(function(ok){if(ok){pass=el;try{el.click()}finally{pass=null}}})},true);
+})();<\/script>`;
+  edit('www/index.html', h => /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + fj) : fj + h);
+  run('npx', 'cap', 'sync', 'android');
+}
+
 fs.writeFileSync(`${main}/java/${c.appId.replaceAll('.', '/')}/MainActivity.java`, `package ${c.appId};
 
 import android.content.Intent;
@@ -296,6 +390,7 @@ public class MainActivity extends BridgeActivity {
     ${c.secure ? 'getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);' : ''}
     ${c.nosel ? 'bridge.getWebView().setLongClickable(false); bridge.getWebView().setOnLongClickListener(v -> true); bridge.getWebView().setHapticFeedbackEnabled(false);' : ''}
     ${c.noscroll ? 'bridge.getWebView().setOverScrollMode(android.view.View.OVER_SCROLL_NEVER); bridge.getWebView().setVerticalScrollBarEnabled(false); bridge.getWebView().setHorizontalScrollBarEnabled(false);' : ''}
+    ${lockInit}
     bridge.getWebView().addJavascriptInterface(new DL(), "NativeDL");
     bridge.getWebView().setDownloadListener((du, dua, dcd, dmt, dlen) -> { try { if (du.startsWith("blob:") || du.startsWith("data:")) { bridge.getWebView().evaluateJavascript("window.__saveUrl&&window.__saveUrl(" + JSONObject.quote(du) + "," + JSONObject.quote(URLUtil.guessFileName(du, dcd, dmt)) + ")", null); } ${c.dl ? 'else { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(du))); }' : ''} } catch (Exception ex) {} });
     ${c.immersive ? 'androidx.core.view.WindowInsetsControllerCompat wic = androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()); wic.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); wic.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());' : ''}
@@ -323,7 +418,7 @@ public class MainActivity extends BridgeActivity {
       }
     });
   }
-${backJava}${dlJava}${iap ? billing : ''}}
+${backJava}${lockJava}${dlJava}${iap ? billing : ''}}
 `);
 
 if (!c.url) {
