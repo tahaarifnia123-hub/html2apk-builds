@@ -11,13 +11,15 @@ if (c.appId.split('.').some(x => JR.includes(x))) throw new Error('app id contai
 c.target = c.target || 'apk'; c.kt = c.kt || 'app';
 c.tv = c.target === 'tv';
 c.pc = c.target === 'pc';
+c.ios = c.target === 'ios';
+if (c.ios && c.appId.includes('_')) throw new Error('iOS bundle id cannot contain _');
 if (c.tv) { c.target = 'apk'; c.orient = 'landscape'; }
 for (const k of ['secure', 'nosel', 'immersive', 'dl', 'noscroll', 'lockDev', 'lockApp']) c[k] = c[k] === true;
 if (c.tv || c.pc) c.lockDev = c.lockApp = false;
 if (c.url) c.lockApp = false;
 c.backExit = c.backExit !== false;
 c.perms = c.perms || {};
-const TASKS = c.pc ? 'pc' : { apk: 'assembleRelease', aab: 'bundleRelease', both: 'assembleRelease bundleRelease', debug: 'assembleDebug' }[c.target];
+const TASKS = c.ios ? 'ios' : c.pc ? 'pc' : { apk: 'assembleRelease', aab: 'bundleRelease', both: 'assembleRelease bundleRelease', debug: 'assembleDebug' }[c.target];
 if (!TASKS || !['app', 'legacy'].includes(c.kt)) throw new Error('bad target');
 fs.appendFileSync(process.env.GITHUB_ENV, `TASKS=${TASKS}\nTARGET=${c.target}\n`);
 if (!/^[0-9A-Za-z._-]{1,20}$/.test(c.vn) || !/^[1-9][0-9]{0,8}$/.test(c.vc)) throw new Error('bad version');
@@ -25,12 +27,32 @@ if (!/^[0-9A-Za-z._-]{1,20}$/.test(c.vn) || !/^[1-9][0-9]{0,8}$/.test(c.vc)) thr
 fs.mkdirSync('www', { recursive: true });
 const cfg = { appId: c.appId, appName: c.name, webDir: 'www', zoomEnabled: !!c.zoom };
 if (/^#[0-9a-fA-F]{6}$/.test(String(c.bg || ''))) cfg.backgroundColor = c.bg;
+// download the whole website (all linked pages of the same domain) into www
+const siteBase = u => new URL(u).hostname.replace(/^www\./, '');
+if (c.url && c.mirror) {
+  if (!/^https?:\/\//i.test(c.url)) throw new Error('bad url');
+  const base = siteBase(c.url);
+  try {
+    run('wget', '-r', '-l', '5', '-p', '-k', '-E', '--span-hosts', `--domains=${base}`, '--restrict-file-names=windows,nocontrol', '--quota=40m', '--timeout=20', '--tries=2', '-nv', '-P', 'site', c.url);
+  } catch (e) { console.log('::warning::some pages could not be downloaded'); }
+  const pages = [];
+  const walk = d => { if (fs.existsSync(d)) for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.html?$/i.test(e.name)) pages.push(p); } };
+  walk('site');
+  if (!pages.length) throw new Error('site download failed: no pages');
+  const first = new URL(c.url);
+  const rank = p => [p.split('/')[1].startsWith(first.host.replace(':', '+')) ? 0 : 1, /\/index\.html?$/.test(p) ? 0 : 1, p.split('/').length];
+  pages.sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
+  fs.cpSync('site', 'www', { recursive: true });
+  const rel = pages[0].slice(5).split('/').map(encodeURIComponent).join('/');
+  fs.writeFileSync('www/index.html', `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=./${rel}">`);
+  c.url = ''; c.mirrored = true;
+}
 const page = t => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body dir="rtl" style="font-family:sans-serif;text-align:center;padding:40px">${t}`;
 if (c.url) {
   if (!/^https?:\/\//i.test(c.url)) throw new Error('bad url');
   fs.writeFileSync('www/index.html', page('...'));
   fs.writeFileSync('www/error.html', page('<p>اتصال برقرار نشد. اینترنت را بررسی کنید.</p><button onclick="history.back()">تلاش دوباره</button>'));
-  cfg.server = { url: c.url, cleartext: true, errorPath: 'error.html', allowNavigation: [new URL(c.url).hostname] };
+  cfg.server = { url: c.url, cleartext: true, errorPath: 'error.html', allowNavigation: [new URL(c.url).hostname, siteBase(c.url), `*.${siteBase(c.url)}`] };
 } else if (c.zip) {
 //#PREP-START
   const z = `input/${id}.zip`;
@@ -73,7 +95,7 @@ if (c.url) {
     const f = m[1].replace(/^\//, '');
     if (f && !fs.existsSync(`www/${f}`)) console.log(`::warning::missing file referenced in index.html: ${f}`);
   }
-} else fs.copyFileSync(`input/${id}.html`, 'www/index.html');
+} else if (!c.mirrored) fs.copyFileSync(`input/${id}.html`, 'www/index.html');
 fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg));
 
 if (c.pc) {
@@ -102,6 +124,37 @@ if (c.pc) {
       win, portable: { artifactName: 'app.exe' }
     }
   }, null, 2));
+  process.exit(0);
+}
+
+if (c.ios) {
+  run('npm', 'init', '-y');
+  run('npm', 'install', '@capacitor/core@8', '@capacitor/cli@8', '@capacitor/ios@8');
+  run('npx', 'cap', 'add', 'ios');
+  run('npx', 'cap', 'sync', 'ios');
+  const dir = 'ios/App/App', plist = `${dir}/Info.plist`;
+  const set = (k, type, v) => run('plutil', '-replace', k, `-${type}`, v, plist);
+  const nums = String(c.vn).match(/\d+(\.\d+){0,2}/);
+  set('CFBundleDisplayName', 'string', String(c.name));
+  set('CFBundleShortVersionString', 'string', nums ? nums[0] : '1.0');
+  set('CFBundleVersion', 'string', String(c.vc));
+  set('NSAppTransportSecurity', 'json', JSON.stringify({ NSAllowsArbitraryLoads: true }));
+  const p = c.perms;
+  if (p.camera || p.video) set('NSCameraUsageDescription', 'string', 'برای استفاده از دوربین');
+  if (p.audio || p.video) set('NSMicrophoneUsageDescription', 'string', 'برای ضبط صدا');
+  if (p.gps) set('NSLocationWhenInUseUsageDescription', 'string', 'برای دریافت موقعیت');
+  if (p.storage) set('NSPhotoLibraryUsageDescription', 'string', 'برای انتخاب عکس و فیلم');
+  if (c.orient === 'portrait' || c.orient === 'landscape') {
+    const o = c.orient === 'portrait' ? ['UIInterfaceOrientationPortrait'] : ['UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'];
+    set('UISupportedInterfaceOrientations', 'json', JSON.stringify(o));
+    set('UISupportedInterfaceOrientations~ipad', 'json', JSON.stringify(o));
+    set('UIRequiresFullScreen', 'bool', 'YES');
+  }
+  if (c.full || c.immersive) {
+    set('UIStatusBarHidden', 'bool', 'YES');
+    set('UIViewControllerBasedStatusBarAppearance', 'bool', 'NO');
+  }
+  if (fs.existsSync(`input/${id}-1024.png`)) fs.copyFileSync(`input/${id}-1024.png`, `${dir}/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png`);
   process.exit(0);
 }
 
