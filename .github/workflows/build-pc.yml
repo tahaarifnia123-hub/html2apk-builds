@@ -1,0 +1,92 @@
+name: HTML to PC
+run-name: Build ${{ inputs.build_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        required: true
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_ID: ${{ inputs.build_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create project
+        run: node scripts/build.mjs
+      - name: Pack project
+        uses: actions/upload-artifact@v4
+        with:
+          name: pcapp
+          path: pcapp
+          retention-days: 1
+  build:
+    needs: prepare
+    runs-on: windows-latest
+    env:
+      BUILD_ID: ${{ inputs.build_id }}
+      BR: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get project
+        uses: actions/download-artifact@v4
+        with:
+          name: pcapp
+          path: pcapp
+      - name: Create certificate
+        shell: pwsh
+        run: |
+          $j = Get-Content pcapp/package.json -Raw | ConvertFrom-Json
+          $id = $j.build.appId
+          $pub = $j.build.productName
+          New-Item -ItemType Directory -Force keys | Out-Null
+          $pfx = "keys/$id.pfx"
+          $pf = "keys/$id.pass"
+          if (-not (Test-Path $pfx)) {
+            $pw = -join ((48..57) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ })
+            $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=$pub" -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(10)
+            $sec = ConvertTo-SecureString $pw -AsPlainText -Force
+            Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $sec | Out-Null
+            Set-Content -Path $pf -Value $pw -NoNewline
+          }
+          if (-not (Test-Path $pf)) { throw "certificate password file missing" }
+          $pw = (Get-Content $pf -Raw).Trim()
+          Write-Host "::add-mask::$pw"
+          "CSC_LINK=$((Resolve-Path $pfx).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CSC_KEY_PASSWORD=$pw" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build PC app
+        shell: bash
+        run: |
+          cd pcapp
+          npm install --no-audit --no-fund
+          npx electron-builder --win portable --x64 --publish never
+      - name: Save EXE
+        shell: bash
+        run: |
+          mkdir -p pc-out
+          cp pcapp/dist/app.exe "pc-out/$BUILD_ID.exe"
+          mkdir -p /tmp/pckeys && cp -r keys/. /tmp/pckeys/
+          git config user.name html2apk
+          git config user.email html2apk@users.noreply.github.com
+          for i in 1 2 3 4 5 6; do
+            git fetch -q origin "$BR"
+            git reset -q --hard "origin/$BR"
+            mkdir -p output
+            cp pc-out/* output/
+            git rm -q --ignore-unmatch "input/$BUILD_ID.*" "input/$BUILD_ID-*"
+            mkdir -p keys
+            cp -rn /tmp/pckeys/. keys/
+            git add output keys
+            git commit -qm "PC $BUILD_ID"
+            git push -q origin "HEAD:$BR" && exit 0
+            sleep $((i*3))
+          done
+          exit 1
