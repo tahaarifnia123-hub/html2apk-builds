@@ -507,9 +507,7 @@ HTMLAnchorElement.prototype.click=function(){
 }
 
 if (iap) {
-  const [app, bind, perm] = c.store === 'myket'
-    ? ['ir.mservices.market', 'ir.mservices.market.InAppBillingService.BIND', 'ir.mservices.market.BILLING']
-    : ['com.farsitel.bazaar', 'ir.cafebazaar.pardakht.InAppBillingService.BIND', 'com.farsitel.bazaar.permission.PAY_THROUGH_BAZAAR'];
+  const [app, bind, perm] = ['com.farsitel.bazaar', 'ir.cafebazaar.pardakht.InAppBillingService.BIND', 'com.farsitel.bazaar.permission.PAY_THROUGH_BAZAAR'];
   fs.appendFileSync('android/app/build.gradle', `
 repositories { maven { url 'https://jitpack.io' } }
 android { defaultConfig { manifestPlaceholders += [marketApplicationId: '${app}', marketBindAddress: '${bind}', marketPermission: '${perm}'] } }
